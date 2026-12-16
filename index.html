@@ -141,7 +141,7 @@ html{touch-action:manipulation}
 <div id="inventoryImageViewer" class="image-viewer" aria-hidden="true" onclick="closeInventoryImage(event)"><button type="button" class="image-viewer-close" onclick="closeInventoryImage(event)">بستن ✕</button><img id="inventoryViewerImage" alt="تصویر بزرگ‌شده کالا" draggable="false"></div>
 <script>
 const keys=['accounts','transactions','cards','checks','inventory','purchaseInvoices','salesInvoices','expenses'];let data={accounts:[],transactions:[],cards:[],checks:[],inventory:[],purchaseInvoices:[],salesInvoices:[],expenses:[]};let currentType='',editId=null,activePerson=null;
-const D1_API_URL='';
+const D1_API_URL='';>>>>>>> main
 let cloudSaveTimer=null,cloudBusy=false,cloudAgain=false,cloudInitBusy=false,cloudInitPromise=null,cloudReady=false;
 const SHARED_STATE_ID='main';
 const OFFLINE_CACHE_KEY='supermarket_shared_offline_cache_v1',OFFLINE_PENDING_KEY='supermarket_shared_offline_pending_v1';
