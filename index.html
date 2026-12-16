@@ -152,15 +152,50 @@ function hasOfflineChanges(){return localStorage.getItem(OFFLINE_PENDING_KEY)===
 function cloudMessage(t){let e=document.getElementById('cloudStatus');if(e)e.textContent=t}
 function cloudPayload(){let payload={};keys.forEach(k=>payload[k]=data[k]);return payload}
 async function d1Request(method='GET',body=null){const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),20000);try{const response=await fetch(D1_API_URL+'/api/state',{method,headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,cache:'no-store',signal:controller.signal});let result;try{result=await response.json()}catch(_){throw new Error('پاسخ دیتابیس قابل خواندن نیست')}if(!response.ok)throw new Error(result?.error||`HTTP ${response.status}`);return result}finally{clearTimeout(timer)}}
-async function cloudInit(){if(cloudInitPromise)return cloudInitPromise;if(!navigator.onLine){cloudReady=false;cloudMessage('● اینترنت قطع است · برای دیدن اطلاعات وصل شو');return}cloudInitPromise=(async()=>{cloudInitBusy=true;cloudReady=false;try{
- // Fresh D1 start: deliberately discard any old Supabase/offline cache on this device.
- if(localStorage.getItem(D1_FIRST_RUN_KEY)!=='1'){localStorage.removeItem(OFFLINE_CACHE_KEY);localStorage.removeItem(OFFLINE_PENDING_KEY);localStorage.setItem(D1_FIRST_RUN_KEY,'1');keys.forEach(k=>data[k]=[])}
- cloudMessage('● در حال دریافت اطلاعات از D1…');
- const result=await d1Request('GET');const shared=result?.payload;
- if(shared&&typeof shared==='object'){keys.forEach(k=>data[k]=Array.isArray(shared[k])?shared[k]:[])}else{keys.forEach(k=>data[k]=[])}
- try{localStorage.setItem(OFFLINE_CACHE_KEY,JSON.stringify(cloudPayload()));localStorage.removeItem(OFFLINE_PENDING_KEY)}catch(_){}
- cloudReady=true;render();cloudMessage('● آنلاین · اطلاعات از D1 دریافت شد');
- }catch(e){cloudReady=false;cloudMessage(navigator.onLine?'● اتصال به پایگاه داده ناموفق':'● اینترنت قطع است');console.warn('Cloudflare D1 connection:',e);alert('اتصال به دیتابیس جدید برقرار نشد: '+(e?.message||'خطای نامشخص'))}finally{cloudInitBusy=false;cloudInitPromise=null}})();return cloudInitPromise}
+async function cloudInit(){
+ if(cloudInitPromise)return cloudInitPromise;
+ if(!navigator.onLine){cloudReady=false;cloudMessage('● اینترنت قطع است');return}
+ cloudInitPromise=(async()=>{
+  cloudInitBusy=true;cloudReady=false;
+  try{
+   loadOfflineCache();
+   const local=cloudPayload();
+   const localHasData=keys.some(k=>local[k].length>0);
+   const pending=hasOfflineChanges();
+
+   cloudMessage('● در حال اتصال به Prisma…');
+   const result=await d1Request('GET');
+   const shared=result?.payload||{};
+   const remoteHasData=keys.some(k=>Array.isArray(shared[k])&&shared[k].length>0);
+
+   if(localHasData&&!remoteHasData){
+    await d1Request('PUT',{payload:local});
+   }else if(remoteHasData&&pending){
+    throw new Error('تغییرات آفلاین و اطلاعات سرور هر دو موجودند؛ برای جلوگیری از حذف اطلاعات همگام‌سازی متوقف شد.');
+   }else if(remoteHasData){
+    keys.forEach(k=>data[k]=Array.isArray(shared[k])?shared[k]:[]);
+   }else{
+    keys.forEach(k=>data[k]=Array.isArray(shared[k])?shared[k]:[]);
+   }
+
+   localStorage.setItem(D1_FIRST_RUN_KEY,'1');
+   localStorage.setItem(OFFLINE_CACHE_KEY,JSON.stringify(cloudPayload()));
+   localStorage.removeItem(OFFLINE_PENDING_KEY);
+   cloudReady=true;
+   render();
+   cloudMessage('● آنلاین · متصل به Prisma');
+  }catch(e){
+   cloudReady=false;
+   cloudMessage('● اتصال یا همگام‌سازی ناموفق بود');
+   console.warn('Prisma connection:',e);
+   alert('اطلاعات دست‌نخورده باقی ماند: '+(e?.message||'خطای نامشخص'));
+  }finally{
+   cloudInitBusy=false;
+   cloudInitPromise=null;
+  }
+ })();
+ return cloudInitPromise;
+}
 async function cloudSyncNow(){if(!navigator.onLine){cloudMessage('● اینترنت قطع است · ذخیره انجام نشد');return false}if(!cloudReady){cloudMessage('● اتصال در حال آماده‌سازی…');return false}if(cloudBusy){cloudAgain=true;return true}cloudBusy=true;let ok=true;try{do{cloudAgain=false;const snapshot=JSON.stringify(cloudPayload());await d1Request('PUT',{payload:JSON.parse(snapshot)});if(snapshot!==JSON.stringify(cloudPayload()))cloudAgain=true;localStorage.removeItem(OFFLINE_PENDING_KEY);try{localStorage.setItem(OFFLINE_CACHE_KEY,JSON.stringify(cloudPayload()))}catch(_){}cloudMessage('● آنلاین · اطلاعات در D1 ذخیره شد')}while(cloudAgain&&navigator.onLine)}catch(e){ok=false;cloudMessage('● ذخیره در پایگاه داده ناموفق بود');console.warn('Cloudflare D1 save:',e);alert('ذخیره در دیتابیس انجام نشد: '+(e?.message||'خطای نامشخص'))}finally{cloudBusy=false}return ok}
 function cloudQueueSave(){if(!navigator.onLine||!cloudReady){if(saveOfflineCache())cloudMessage('● آفلاین · تغییرات روی همین گوشی ذخیره و در انتظار همگام‌سازی است');return}saveOfflineCache();cloudMessage('● در حال ذخیره مستقیم…');cloudSyncNow()}
 window.addEventListener('online',()=>{cloudMessage('● اینترنت وصل شد · در حال دریافت اطلاعات…');cloudInit()});
