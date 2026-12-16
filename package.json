@@ -1,0 +1,20 @@
+
+{
+  "name": "supermarket-prisma-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "prisma generate",
+    "start": "prisma migrate deploy && node src/server.js"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.0",
+    "prisma": "6.19.0",
+    "cors": "2.8.5",
+    "express": "5.1.0"
+  }
+}
