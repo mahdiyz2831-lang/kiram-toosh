@@ -1,12 +1,14 @@
 import express from "express";
-import cors from "cors";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { PrismaClient } from "@prisma/client";
 
 const app = express();
 const prisma = new PrismaClient();
 
 const PORT = process.env.PORT || 3000;
-const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN;
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const publicDir = path.resolve(__dirname, "..");
 
 const allowedKeys = [
   "accounts",
@@ -22,19 +24,13 @@ const allowedKeys = [
 const emptyPayload = () =>
   Object.fromEntries(allowedKeys.map(key => [key, []]));
 
-app.use(cors({
-  origin: ALLOWED_ORIGIN,
-  methods: ["GET", "PUT", "OPTIONS"],
-  allowedHeaders: ["Content-Type"]
-}));
-
 app.use(express.json({ limit: "20mb" }));
 
 app.get("/health", async (req, res) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
     res.json({ ok: true, service: "prisma-postgres" });
-  } catch (error) {
+  } catch {
     res.status(500).json({ ok: false, error: "Database unavailable" });
   }
 });
@@ -46,12 +42,11 @@ app.get("/api/state", async (req, res) => {
     });
 
     res.set("Cache-Control", "no-store");
-
     res.json({
       payload: row?.payload || emptyPayload(),
       updated_at: row?.updatedAt || null
     });
-  } catch (error) {
+  } catch {
     res.status(500).json({ error: "Database error" });
   }
 });
@@ -77,9 +72,7 @@ app.put("/api/state", async (req, res) => {
         : [];
     }
 
-    const serialized = JSON.stringify(payload);
-
-    if (serialized.length > 20000000) {
+    if (JSON.stringify(payload).length > 20000000) {
       return res.status(413).json({ error: "Payload too large" });
     }
 
@@ -89,14 +82,14 @@ app.put("/api/state", async (req, res) => {
       update: { payload }
     });
 
-    res.json({
-      ok: true,
-      updated_at: row.updatedAt
-    });
-  } catch (error) {
+    res.json({ ok: true, updated_at: row.updatedAt });
+  } catch {
     res.status(500).json({ error: "Database error" });
   }
 });
+
+// نمایش خود سایت
+app.use(express.static(publicDir));
 
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`Server running on port ${PORT}`);
